@@ -75,11 +75,24 @@ footer{background:var(--card);border-top:1px solid var(--line);padding:8px 12px 
   border-radius:18px 18px 0 0;padding:14px 16px calc(24px + env(safe-area-inset-bottom));z-index:11;display:none;
   max-width:720px;margin:0 auto}
 body.sheet #sheetBg,body.sheet #sheet{display:block}
-#menu{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-radius:18px 18px 0 0;z-index:11;display:none;
+#menu,#bmSheet{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-radius:18px 18px 0 0;z-index:11;display:none;
   max-width:720px;margin:0 auto;padding:14px 16px calc(20px + env(safe-area-inset-bottom))}
-body.menu #sheetBg,body.menu #menu{display:block}
-#menu h2{font-size:16px;margin:0 0 12px}
-#menu .btn.src{display:block;width:100%;flex:none;margin-bottom:10px;text-align:left;padding:0 16px}
+body.menu #sheetBg,body.menu #menu,body.bm #sheetBg,body.bm #bmSheet{display:block}
+#menu h2,#bmSheet h2{font-size:16px;margin:0 0 12px}
+#bmSheet{max-height:75vh;max-height:75dvh;overflow-y:auto}
+.bmRow{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.bmRow .go{flex:1;min-height:48px;text-align:left;padding:6px 12px;line-height:1.4}
+#bmNow{font-size:13px;color:var(--sub);margin:0 0 8px;word-break:break-all}
+.sent.bm::before{content:'🔖 ';font-size:14px}
+.sent.resume{border-left:5px solid var(--accent)}
+.sent.resume::before{content:'⏸ 前回ここまで　';font-size:12px;color:var(--accent);font-weight:600}
+.sent.bm.resume::before{content:'🔖 ⏸ 前回ここまで　'}
+#list.playing .sent.resume:not(.curS)::before{content:''}
+#resumeBar{display:flex;align-items:center;gap:8px;margin:6px 12px 0;padding:6px 8px 6px 12px;background:var(--card);
+  border:1px solid var(--accent);border-radius:12px;font-size:14px}
+#resumeBar[hidden]{display:none}
+#resumeTxt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#menu .btn.src,#bmSheet .btn.src{display:block;width:100%;flex:none;margin-bottom:10px;text-align:left;padding:0 16px}
 #menu .btn.src.off{opacity:.55}
 .fld input[type=text]{flex:1;width:0}
 #sheet h2{font-size:17px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
@@ -127,6 +140,11 @@ input[type=range]{flex:1;height:36px}
   <textarea id="ta" placeholder="ここに日本語と英語が混じった文章を貼り付け" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
   <div class="hint">音が出ないとき：<b>マナーモード・音量を確認</b><br>設定 &gt; アクセシビリティ &gt; 読み上げコンテンツ &gt; 声 で高音質の声を追加できます</div>
   <div class="legend">下線 <i class="ja"></i>日本語の声<i class="en"></i>英語の声　／　区切りをタップでそこから再生</div>
+  <div id="resumeBar" hidden>
+    <span id="resumeTxt"></span>
+    <button class="sm" id="resumeGo">続きへ</button>
+    <button class="sm" id="resumeX" aria-label="印を消す">✕</button>
+  </div>
   <main id="list"></main>
   <footer>
     <div id="status"></div>
@@ -139,11 +157,19 @@ input[type=range]{flex:1;height:36px}
     <div class="row">
       <button class="btn main" id="btnPlay">▶ 再生</button>
       <button class="btn" id="btnStop">■ 停止</button>
+      <button class="btn" id="btnBm" aria-label="しおり">🔖</button>
     </div>
   </footer>
 </div>
 
 <div id="sheetBg"></div>
+<div id="bmSheet" role="dialog" aria-label="しおり">
+  <h2>しおり</h2>
+  <div id="bmNow"></div>
+  <button class="btn src" id="bmToggle"></button>
+  <div class="note" style="margin:6px 0 10px">止めた場所は自動で覚えていて、次に開くと「続きへ」で戻れます。</div>
+  <div id="bmList"></div>
+</div>
 <div id="menu" role="dialog" aria-label="ファイルを開く">
   <h2>ファイルを開く（PDF / Word / テキスト）</h2>
   <button class="btn src" id="srcLocal">この端末・iCloud・ファイルアプリ</button>
@@ -362,9 +388,10 @@ const SAMPLE=[
  'ＤＰＩＣＳで5分×3回codingする。'
 ].join('\n');
 let doc=null;   // 読み込み中のファイル {name,n,page,cache,get(p),persist}
-let cfg={text:'',jaVoice:'',enVoice:'',jaRate:1,enRate:1,dict:[],doc:null,cloud:{}};
+let cfg={text:'',jaVoice:'',enVoice:'',jaRate:1,enRate:1,dict:[],doc:null,cloud:{},marks:{}};
 try{ Object.assign(cfg,JSON.parse(localStorage.getItem(KEY)||'{}')); }catch(e){}
 if(!cfg.cloud||typeof cfg.cloud!=='object') cfg.cloud={};
+if(!cfg.marks||typeof cfg.marks!=='object') cfg.marks={};
 if(!Array.isArray(cfg.dict)) cfg.dict=[];
 let saveT=null;
 function save(){
@@ -447,6 +474,7 @@ function rebuild(){
     });
     list.appendChild(d);
   });
+  applyMarks();
   updateUI();
 }
 
@@ -473,13 +501,15 @@ function updateUI(){
   else if(st==='idle') s='停止中 ・ '+parsed.sentences.length+'文 / '+n+'区切り';
   else s=(st==='playing'?'読み上げ中':'一時停止')+' ・ 区切り '+(cur+1)+'/'+n+' ・ '+(u.lang==='ja'?'日本語':'英語');
   $('status').textContent=s;
+  $('list').classList.toggle('playing',st==='playing');
+  updateBar();
 }
 function speakAt(i){
   clearTimeout(wd);
   const u=parsed.units[i];
   gen++; const g=gen;
   if(!u){ finish(); return; }
-  cur=i; st='playing'; mark(); updateUI();
+  cur=i; st='playing'; mark(); noteResume(); updateUI();
   const ut=new SpeechSynthesisUtterance(u.say);
   const v=pickVoice(u.lang);
   if(v){ ut.voice=v; ut.lang=v.lang; } else ut.lang=u.lang==='ja'?'ja-JP':'en-US';
@@ -514,6 +544,7 @@ function stop(){
 }
 function finish(){
   if(st==='playing'&&doc&&doc.page<doc.n){ openPage(doc.page+1,{play:true}); return; }   // 次のページへ続けて読む
+  const m=cfg.marks[docKey()]; if(m&&m.resume){ delete m.resume; saveSoon(); }   // 最後まで読んだら「続き」の印は消す
   stop();
 }
 function ensureText(){
@@ -590,7 +621,7 @@ $('btnPaste').onclick=async()=>{
 const setSheet=o=>document.body.classList.toggle('sheet',o);
 $('btnSet').onclick=()=>{ loadVoices(); setSheet(true); };
 $('btnCloseSet').onclick=()=>setSheet(false);
-$('sheetBg').onclick=()=>{ setSheet(false); closeMenu(); };
+$('sheetBg').onclick=()=>{ setSheet(false); closeMenu(); document.body.classList.remove('bm'); };
 $('selJa').onchange=e=>{ cfg.jaVoice=e.target.value; save(); };
 $('selEn').onchange=e=>{ cfg.enVoice=e.target.value; save(); };
 const PRESETS=[0.7,0.85,1,1.25,1.5];
@@ -935,6 +966,63 @@ for(const [id,key] of [['kDbx','dbx'],['kGcid','gcid'],['kGkey','gkey'],['kGapp'
   el.onchange=()=>{ cfg.cloud[key]=el.value.trim(); save(); prepCloud(); if(key==='dbx'&&window.Dropbox) toast('Dropboxのキーを変えた時は、ページを再読み込みしてください'); };
 }
 prepCloud();
+
+/* ============ しおり・「前回ここまで」の印 ============ */
+const docKey=()=>doc?doc.name:'*';
+function marksOf(){ const k=docKey(); return cfg.marks[k]||(cfg.marks[k]={bm:[]}); }
+function sentText(s){ const x=parsed.sentences[s]; return x?x.units.map(u=>u.text).join('').trim().slice(0,22):''; }
+const curPage=()=>doc?doc.page:1;
+function noteResume(){      // 再生が進むたびに、今いる文を「前回ここまで」として覚える
+  const u=parsed.units[cur]; if(!u) return;
+  marksOf().resume={p:curPage(),s:u.s,t:sentText(u.s)}; saveSoon(); applyMarks();
+}
+function applyMarks(){
+  const m=cfg.marks[docKey()]||{}, p=curPage(), bm=m.bm||[];
+  sentEls.forEach((el,i)=>{
+    el.classList.toggle('bm',bm.some(b=>b.p===p&&b.s===i));
+    el.classList.toggle('resume',!!(m.resume&&m.resume.p===p&&m.resume.s===i));
+  });
+}
+function updateBar(){
+  const m=cfg.marks[docKey()], r=m&&m.resume;
+  $('resumeBar').hidden=!(r&&st==='idle'&&parsed.units.length);
+  if(r) $('resumeTxt').textContent='続き：'+(doc?'p.'+r.p+' ':'')+'「'+r.t+'…」';
+}
+async function jumpTo(p,s){
+  if(doc&&p!==doc.page) await openPage(p); else if(st!=='idle') stop();
+  if(!parsed.sentences.length) return;
+  s=Math.max(0,Math.min(parsed.sentences.length-1,s));
+  cur=sentStart(s); st='paused'; mark(); updateUI();
+}
+$('resumeGo').onclick=()=>{ const r=(cfg.marks[docKey()]||{}).resume; if(r) jumpTo(r.p,r.s); };
+$('resumeX').onclick=()=>{ const m=cfg.marks[docKey()]; if(m){ delete m.resume; save(); } applyMarks(); updateBar(); };
+
+function renderBm(){
+  const m=marksOf(), u=parsed.units[cur], on=st!=='idle'&&!!u;
+  $('bmNow').textContent=on?'今の文：'+(doc?'p.'+curPage()+' ':'')+'「'+sentText(u.s)+'…」':'しおりを付けたい文で、再生中か一時停止中にこの画面を開いてください';
+  const has=on&&m.bm.some(b=>b.p===curPage()&&b.s===u.s);
+  $('bmToggle').textContent=has?'🔖 この文のしおりを外す':'🔖 この文にしおりを付ける';
+  $('bmToggle').disabled=!on;
+  const box=$('bmList'); box.innerHTML='';
+  if(!m.bm.length){ const d=document.createElement('div'); d.className='note'; d.textContent='しおりはまだありません'; box.appendChild(d); }
+  m.bm.forEach(b=>{
+    const row=document.createElement('div'); row.className='bmRow';
+    const go=document.createElement('button'); go.className='btn go';
+    go.textContent=(doc?'p.'+b.p+'　':'')+'文'+(b.s+1)+'　'+b.t+'…';
+    go.onclick=()=>{ document.body.classList.remove('bm'); jumpTo(b.p,b.s); };
+    const del=document.createElement('button'); del.className='sm'; del.textContent='✕'; del.setAttribute('aria-label','しおりを消す');
+    del.onclick=()=>{ m.bm.splice(m.bm.indexOf(b),1); save(); applyMarks(); renderBm(); };
+    row.append(go,del); box.appendChild(row);
+  });
+}
+$('btnBm').onclick=()=>{ renderBm(); document.body.classList.add('bm'); };
+$('bmToggle').onclick=()=>{
+  const u=parsed.units[cur]; if(!u||st==='idle') return;
+  const m=marksOf(), p=curPage(), i=m.bm.findIndex(b=>b.p===p&&b.s===u.s);
+  if(i>=0) m.bm.splice(i,1);
+  else{ m.bm.push({p,s:u.s,t:sentText(u.s)}); m.bm.sort((a,b)=>a.p-b.p||a.s-b.s); if(m.bm.length>100) m.bm.length=100; }
+  save(); applyMarks(); renderBm();
+};
 
 /* --- icon for home screen --- */
 try{
