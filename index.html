@@ -64,6 +64,12 @@ footer{background:var(--card);border-top:1px solid var(--line);padding:8px 12px 
 .btn:active{filter:brightness(.92)}
 .btn.main{flex:2.2;min-height:68px;font-size:22px;background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .btn:disabled{opacity:.45}
+#presetRow{align-items:center;gap:8px}
+.plabel{font-size:13px;color:var(--sub);white-space:nowrap}
+#presets{flex:1;display:flex;gap:6px}
+.chip{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);
+  font-size:15px;font-weight:600;padding:0}
+.chip.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 #sheetBg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:10}
 #sheet{position:fixed;left:0;right:0;bottom:0;max-height:88vh;max-height:88dvh;overflow-y:auto;background:var(--card);
   border-radius:18px 18px 0 0;padding:14px 16px calc(24px + env(safe-area-inset-bottom));z-index:11;display:none;
@@ -123,6 +129,7 @@ input[type=range]{flex:1;height:36px}
   <main id="list"></main>
   <footer>
     <div id="status"></div>
+    <div class="row" id="presetRow"><span class="plabel">速さ</span><div id="presets"></div></div>
     <div class="row">
       <button class="btn" id="btnPrev">◀◀ 前の文</button>
       <button class="btn" id="btnRep">↻ くり返し</button>
@@ -584,11 +591,31 @@ $('btnCloseSet').onclick=()=>setSheet(false);
 $('sheetBg').onclick=()=>{ setSheet(false); closeMenu(); };
 $('selJa').onchange=e=>{ cfg.jaVoice=e.target.value; save(); };
 $('selEn').onchange=e=>{ cfg.enVoice=e.target.value; save(); };
-for(const l of ['Ja','En']){
-  const key=l.toLowerCase()+'Rate', r=$('rate'+l), v=$('rate'+l+'V');
-  r.value=cfg[key]; v.textContent='×'+Number(r.value).toFixed(2);
-  r.oninput=()=>{ cfg[key]=Number(r.value); v.textContent='×'+Number(r.value).toFixed(2); saveSoon(); };
+const PRESETS=[0.7,0.85,1,1.25,1.5];
+function syncRates(){
+  for(const l of ['Ja','En']){
+    const v=Number(cfg[l.toLowerCase()+'Rate'])||1;
+    $('rate'+l).value=v; $('rate'+l+'V').textContent='×'+v.toFixed(2);
+  }
+  document.querySelectorAll('#presets .chip').forEach(b=>{
+    const p=+b.dataset.r, on=Math.abs(cfg.jaRate-p)<0.001&&Math.abs(cfg.enRate-p)<0.001;
+    b.classList.toggle('on',on); b.setAttribute('aria-pressed',on);
+  });
 }
+for(const l of ['Ja','En']){
+  const key=l.toLowerCase()+'Rate';
+  $('rate'+l).oninput=()=>{ cfg[key]=Number($('rate'+l).value); syncRates(); saveSoon(); };
+}
+for(const p of PRESETS){
+  const b=document.createElement('button'); b.className='chip'; b.dataset.r=p; b.textContent='×'+p;
+  b.onclick=()=>{
+    cfg.jaRate=cfg.enRate=p; syncRates(); save();
+    if(st==='playing') speakAt(cur);          // 今の区切りから新しい速さで読み直す
+    else toast('日本語・英語とも ×'+p+' に設定');
+  };
+  $('presets').appendChild(b);
+}
+syncRates();
 function tryVoice(lang){
   if(!synth) return;
   if(st!=='idle') stop();
