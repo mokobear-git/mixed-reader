@@ -69,6 +69,13 @@ footer{background:var(--card);border-top:1px solid var(--line);padding:8px 12px 
   border-radius:18px 18px 0 0;padding:14px 16px calc(24px + env(safe-area-inset-bottom));z-index:11;display:none;
   max-width:720px;margin:0 auto}
 body.sheet #sheetBg,body.sheet #sheet{display:block}
+#menu{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-radius:18px 18px 0 0;z-index:11;display:none;
+  max-width:720px;margin:0 auto;padding:14px 16px calc(20px + env(safe-area-inset-bottom))}
+body.menu #sheetBg,body.menu #menu{display:block}
+#menu h2{font-size:16px;margin:0 0 12px}
+#menu .btn.src{display:block;width:100%;flex:none;margin-bottom:10px;text-align:left;padding:0 16px}
+#menu .btn.src.off{opacity:.55}
+.fld input[type=text]{flex:1;width:0}
 #sheet h2{font-size:17px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
 #sheet h3{font-size:14px;margin:18px 0 6px;color:var(--sub)}
 .fld{display:flex;gap:8px;align-items:center;margin-bottom:10px}
@@ -129,6 +136,13 @@ input[type=range]{flex:1;height:36px}
 </div>
 
 <div id="sheetBg"></div>
+<div id="menu" role="dialog" aria-label="ファイルを開く">
+  <h2>ファイルを開く（PDF / Word / テキスト）</h2>
+  <button class="btn src" id="srcLocal">この端末・iCloud・ファイルアプリ</button>
+  <button class="btn src" id="srcDbx">Dropbox</button>
+  <button class="btn src" id="srcGdrive">Google ドライブ</button>
+  <div class="note">「ファイルアプリ」からは、iPhoneにDropbox/ドライブのアプリを入れていればその中身も選べます（設定不要）。DropboxとGoogleドライブの専用ボタンは、設定で自分のキーを入れると使えます。</div>
+</div>
 <div id="sheet" role="dialog" aria-label="設定">
   <h2>設定 <button class="sm" id="btnCloseSet">閉じる</button></h2>
 
@@ -151,6 +165,13 @@ input[type=range]{flex:1;height:36px}
     <button class="sm" id="dAdd">追加</button>
   </div>
   <div style="margin-top:8px"><button class="sm" id="dExample">例を追加（PCIT・DPICS）</button></div>
+
+  <h3 id="cloudH">クラウド連携（Dropbox / Google ドライブ）</h3>
+  <div class="note">自分で取得したキーをこの端末にだけ保存します（設定手順は README の「クラウド連携の設定」）。空欄ならそのボタンは使えません。</div>
+  <div class="fld"><label>Dropbox</label><input type="text" id="kDbx" placeholder="アプリキー" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+  <div class="fld"><label>Google</label><input type="text" id="kGcid" placeholder="OAuthクライアントID" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+  <div class="fld"><label></label><input type="text" id="kGkey" placeholder="APIキー" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+  <div class="fld"><label></label><input type="text" id="kGapp" placeholder="プロジェクト番号（任意）" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
 
   <h3>使い方メモ</h3>
   <div class="note">
@@ -332,8 +353,9 @@ const SAMPLE=[
  'ＤＰＩＣＳで5分×3回codingする。'
 ].join('\n');
 let doc=null;   // 読み込み中のファイル {name,n,page,cache,get(p),persist}
-let cfg={text:'',jaVoice:'',enVoice:'',jaRate:1,enRate:1,dict:[],doc:null};
+let cfg={text:'',jaVoice:'',enVoice:'',jaRate:1,enRate:1,dict:[],doc:null,cloud:{}};
 try{ Object.assign(cfg,JSON.parse(localStorage.getItem(KEY)||'{}')); }catch(e){}
+if(!cfg.cloud||typeof cfg.cloud!=='object') cfg.cloud={};
 if(!Array.isArray(cfg.dict)) cfg.dict=[];
 let saveT=null;
 function save(){
@@ -559,7 +581,7 @@ $('btnPaste').onclick=async()=>{
 const setSheet=o=>document.body.classList.toggle('sheet',o);
 $('btnSet').onclick=()=>{ loadVoices(); setSheet(true); };
 $('btnCloseSet').onclick=()=>setSheet(false);
-$('sheetBg').onclick=()=>setSheet(false);
+$('sheetBg').onclick=()=>{ setSheet(false); closeMenu(); };
 $('selJa').onchange=e=>{ cfg.jaVoice=e.target.value; save(); };
 $('selEn').onchange=e=>{ cfg.enVoice=e.target.value; save(); };
 for(const l of ['Ja','En']){
@@ -639,7 +661,16 @@ $('pgPrev').onclick=()=>doc&&openPage(doc.page-1,{play:st==='playing'});
 $('pgNext').onclick=()=>doc&&openPage(doc.page+1,{play:st==='playing'});
 $('pgNum').onchange=()=>doc&&openPage(+$('pgNum').value,{play:st==='playing'});
 $('docClose').onclick=()=>{ stop(); loadTok++; setDoc(null); toast('ファイルを閉じました（今のページの文章は残しています）'); };
-$('btnFile').onclick=()=>{ $('fileIn').value=''; $('fileIn').click(); };
+$('btnFile').onclick=()=>{ refreshMenu(); document.body.classList.add('menu'); };
+$('srcLocal').onclick=()=>{ closeMenu(); $('fileIn').value=''; $('fileIn').click(); };
+$('srcDbx').onclick=()=>{ pickDropbox(); };
+$('srcGdrive').onclick=()=>{ pickGoogle(); };
+function closeMenu(){ document.body.classList.remove('menu'); }
+function refreshMenu(){
+  const c=cfg.cloud;
+  $('srcDbx').classList.toggle('off',!c.dbx); $('srcDbx').textContent='Dropbox'+(c.dbx?'':'（要設定）');
+  $('srcGdrive').classList.toggle('off',!(c.gcid&&c.gkey)); $('srcGdrive').textContent='Google ドライブ'+((c.gcid&&c.gkey)?'':'（要設定）');
+}
 $('fileIn').onchange=e=>{ const f=e.target.files&&e.target.files[0]; if(f) openFile(f); };
 
 function loadScript(src){
@@ -777,6 +808,104 @@ async function openPdf(f){
   return {n:pdf.numPages,cache:{},persist:false,unit:'ページ',
     get:async p=>{ const pg=await pdf.getPage(p); try{ return await pdfPageText(pg); } finally{ pg.cleanup(); } }};
 }
+
+/* ============ クラウド（Dropbox Chooser / Google Picker） ============ */
+const extLoaded={};
+function loadExt(src,attrs){
+  if(extLoaded[src]) return extLoaded[src];
+  return extLoaded[src]=new Promise((res,rej)=>{
+    const s=document.createElement('script'); s.src=src; s.async=true;
+    for(const k in (attrs||{})) s.setAttribute(k,attrs[k]);
+    s.onload=res; s.onerror=()=>{ delete extLoaded[src]; rej(new Error('読み込めません: '+new URL(src).host)); };
+    document.head.appendChild(s);
+  });
+}
+let pickerReady=false;
+// ボタンを押した瞬間にポップアップを開く必要があるため、キーがあれば先に部品を読んでおく
+function prepCloud(){
+  const c=cfg.cloud;
+  if(c.dbx) loadExt('https://www.dropbox.com/static/api/2/dropins.js',{id:'dropboxjs','data-app-key':c.dbx})
+    .then(()=>{ if(window.Dropbox) Dropbox.appKey=c.dbx; }).catch(()=>{});
+  if(c.gcid&&c.gkey){
+    loadExt('https://apis.google.com/js/api.js').then(()=>new Promise(r=>gapi.load('picker',r))).then(()=>{ pickerReady=true; }).catch(()=>{});
+    loadExt('https://accounts.google.com/gsi/client').catch(()=>{});
+  }
+}
+function needSetup(){
+  closeMenu(); setSheet(true); toast('先に設定でキーを入れてください');
+  setTimeout(()=>{ const h=$('cloudH'); if(h) h.scrollIntoView({block:'start'}); },50);
+}
+async function fetchAndOpen(url,name,headers){
+  closeMenu(); stop();
+  $('status').textContent='ダウンロード中… '+name;
+  try{
+    const res=await fetch(url,{headers:headers||{}});
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    const b=await res.blob();
+    await openFile(new File([b],name,{type:b.type}));
+  }catch(e){
+    console.error(e);
+    toast('取得できませんでした：'+(e&&e.message||e)+(e instanceof TypeError?'（通信またはブラウザの制限）':''));
+    updateUI();
+  }
+}
+
+/* Dropbox */
+function pickDropbox(){
+  if(!cfg.cloud.dbx) return needSetup();
+  if(!window.Dropbox||!Dropbox.choose){ prepCloud(); toast('Dropboxを準備中です。少し待ってからもう一度タップしてください'); return; }
+  closeMenu();
+  Dropbox.choose({
+    linkType:'direct', multiselect:false, extensions:['.pdf','.docx','.txt'],
+    success:files=>{ if(files&&files[0]) fetchAndOpen(files[0].link,files[0].name); },
+    cancel:()=>{}
+  });
+}
+
+/* Google ドライブ */
+let gTok=null,gTokExp=0;
+const GDOC='application/vnd.google-apps.document';
+const DOCX_MIME='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+function pickGoogle(){
+  const c=cfg.cloud;
+  if(!(c.gcid&&c.gkey)) return needSetup();
+  if(!(pickerReady&&window.google&&google.accounts&&google.accounts.oauth2&&google.picker)){ prepCloud(); toast('Googleを準備中です。少し待ってからもう一度タップしてください'); return; }
+  closeMenu();
+  if(gTok&&Date.now()<gTokExp){ openGPicker(); return; }
+  google.accounts.oauth2.initTokenClient({
+    client_id:c.gcid, scope:'https://www.googleapis.com/auth/drive.file',
+    callback:r=>{
+      if(!r||r.error){ toast('Googleにログインできませんでした：'+((r&&r.error)||'')); return; }
+      gTok=r.access_token; gTokExp=Date.now()+((r.expires_in||3600)-60)*1000; openGPicker();
+    },
+    error_callback:e=>toast('Googleにログインできませんでした：'+((e&&e.type)||''))
+  }).requestAccessToken();
+}
+function openGPicker(){
+  const c=cfg.cloud, mimes=['application/pdf',DOCX_MIME,'text/plain',GDOC].join(',');
+  const mine=new google.picker.DocsView().setIncludeFolders(true).setMimeTypes(mimes);
+  const shared=new google.picker.DocsView().setIncludeFolders(true).setOwnedByMe(false).setMimeTypes(mimes);
+  const b=new google.picker.PickerBuilder().addView(mine).addView(shared)
+    .setOAuthToken(gTok).setDeveloperKey(c.gkey).setLocale('ja')
+    .setCallback(data=>{
+      if(data[google.picker.Response.ACTION]!==google.picker.Action.PICKED) return;
+      const d=data[google.picker.Response.DOCUMENTS][0];
+      const id=d[google.picker.Document.ID], name=d[google.picker.Document.NAME], mime=d[google.picker.Document.MIME_TYPE];
+      const base='https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(id);
+      const hdr={Authorization:'Bearer '+gTok};
+      if(mime===GDOC) fetchAndOpen(base+'/export?mimeType='+encodeURIComponent(DOCX_MIME),name+'.docx',hdr);   // Googleドキュメントはdocxに書き出して読む
+      else fetchAndOpen(base+'?alt=media',name,hdr);
+    });
+  if(c.gapp) b.setAppId(c.gapp);
+  b.build().setVisible(true);
+}
+
+/* キー入力欄 */
+for(const [id,key] of [['kDbx','dbx'],['kGcid','gcid'],['kGkey','gkey'],['kGapp','gapp']]){
+  const el=$(id); el.value=cfg.cloud[key]||'';
+  el.onchange=()=>{ cfg.cloud[key]=el.value.trim(); save(); prepCloud(); if(key==='dbx'&&window.Dropbox) toast('Dropboxのキーを変えた時は、ページを再読み込みしてください'); };
+}
+prepCloud();
 
 /* --- icon for home screen --- */
 try{
