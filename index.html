@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ミックス読み上げ</title>
+<meta name="claude:search" content="Text-to-speech reader for text that mixes Japanese and English. Paste a passage, press play, and Japanese parts are read with a Japanese voice and English parts with an English voice, highlighted sentence by sentence. Has voice and speed settings and a reading dictionary. Mobile-first, big buttons, light and dark.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="読み上げ">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#2563eb">
+<link rel="apple-touch-icon" href="" id="touchIcon">
+<style>
+:root{
+  --bg:#f5f6f8; --card:#fff; --ink:#1b1f27; --sub:#6a7280; --line:#dde1e8;
+  --ja:#e0780f; --ja-bg:#fff3e3; --en:#2563eb; --en-bg:#e8f0ff;
+  --accent:#2563eb; --accent-ink:#fff; --cur:#fff3a8; --curS:#fffbe0;
+}
+@media (prefers-color-scheme:dark){
+  :root{ --bg:#101216; --card:#1a1d23; --ink:#eceff4; --sub:#9aa3b2; --line:#2d323b;
+    --ja:#ffa94d; --ja-bg:#3a2a14; --en:#7aa7ff; --en-bg:#18284a;
+    --accent:#3b82f6; --cur:#6b5d12; --curS:#2a2810; }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh;max-width:720px;margin:0 auto;
+  padding-top:env(safe-area-inset-top)}
+header{display:flex;align-items:center;gap:6px;padding:8px 12px 4px}
+header h1{font-size:15px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hb{min-height:40px;padding:0 9px;border:1px solid var(--line);background:var(--card);color:var(--ink);
+  border-radius:10px;font-size:14px;white-space:nowrap}
+#ta{margin:4px 12px 0;height:112px;min-height:112px;resize:none;padding:10px;font-size:16px;line-height:1.5;
+  border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-family:inherit}
+.hint{margin:6px 14px 0;font-size:12px;line-height:1.5;color:var(--sub)}
+.hint b{color:var(--ink);font-weight:600}
+.legend{margin:4px 14px 0;font-size:12px;color:var(--sub)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:-1px;margin:0 3px 0 8px}
+.legend i.ja{background:var(--ja)} .legend i.en{background:var(--en)}
+#list{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;margin:6px 12px 0;padding:6px 0 12px}
+.empty{color:var(--sub);text-align:center;padding:28px 12px;font-size:15px}
+.sent{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;
+  font-size:18px;line-height:1.9;word-break:break-word}
+.sent.curS{background:var(--curS);border-color:#e8d56a}
+.run{border-bottom:3px solid transparent;border-radius:3px;padding:2px 0;cursor:pointer}
+.run.ja{border-bottom-color:var(--ja)} .run.en{border-bottom-color:var(--en);}
+.run.cur{background:var(--cur)}
+footer{background:var(--card);border-top:1px solid var(--line);padding:8px 12px calc(10px + env(safe-area-inset-bottom))}
+#status{font-size:13px;color:var(--sub);text-align:center;margin-bottom:6px;min-height:18px}
+.row{display:flex;gap:8px;margin-bottom:8px}
+.row:last-child{margin-bottom:0}
+.btn{flex:1;min-height:56px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);
+  font-size:16px;font-weight:600}
+.btn:active{filter:brightness(.92)}
+.btn.main{flex:2.2;min-height:68px;font-size:22px;background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn:disabled{opacity:.45}
+#sheetBg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:10}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:88vh;max-height:88dvh;overflow-y:auto;background:var(--card);
+  border-radius:18px 18px 0 0;padding:14px 16px calc(24px + env(safe-area-inset-bottom));z-index:11;display:none;
+  max-width:720px;margin:0 auto}
+body.sheet #sheetBg,body.sheet #sheet{display:block}
+#sheet h2{font-size:17px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
+#sheet h3{font-size:14px;margin:18px 0 6px;color:var(--sub)}
+.fld{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.fld label{width:64px;font-size:14px}
+select,input[type=text]{font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);
+  color:var(--ink);min-width:0;font-family:inherit}
+select{flex:1}
+input[type=range]{flex:1;height:36px}
+.val{width:44px;text-align:right;font-size:14px;font-variant-numeric:tabular-nums}
+.sm{min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:14px}
+.dictRow{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
+.dictRow span{flex:1;word-break:break-all}
+.dictRow .arrow{flex:0 0 auto;color:var(--sub)}
+.add{display:flex;gap:6px;margin-top:8px}
+.add input{flex:1;width:0}
+.note{font-size:13px;line-height:1.65;color:var(--sub)}
+.warn{color:#c2410c;font-size:13px;margin:-4px 0 8px}
+#toast{position:fixed;left:50%;bottom:calc(190px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;
+  padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;opacity:0;pointer-events:none;transition:opacity .2s;max-width:88%;text-align:center}
+#toast.show{opacity:.95}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>ミックス読み上げ</h1>
+    <button class="hb" id="btnSample">サンプル</button>
+    <button class="hb" id="btnPaste">貼付</button>
+    <button class="hb" id="btnClear">消去</button>
+    <button class="hb" id="btnSet" aria-label="設定">⚙</button>
+  </header>
+  <textarea id="ta" placeholder="ここに日本語と英語が混じった文章を貼り付け" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
+  <div class="hint">音が出ないとき：<b>マナーモード・音量を確認</b><br>設定 &gt; アクセシビリティ &gt; 読み上げコンテンツ &gt; 声 で高音質の声を追加できます</div>
+  <div class="legend">下線 <i class="ja"></i>日本語の声<i class="en"></i>英語の声　／　区切りをタップでそこから再生</div>
+  <main id="list"></main>
+  <footer>
+    <div id="status"></div>
+    <div class="row">
+      <button class="btn" id="btnPrev">◀◀ 前の文</button>
+      <button class="btn" id="btnRep">↻ くり返し</button>
+      <button class="btn" id="btnNext">次の文 ▶▶</button>
+    </div>
+    <div class="row">
+      <button class="btn main" id="btnPlay">▶ 再生</button>
+      <button class="btn" id="btnStop">■ 停止</button>
+    </div>
+  </footer>
+</div>
+
+<div id="sheetBg"></div>
+<div id="sheet" role="dialog" aria-label="設定">
+  <h2>設定 <button class="sm" id="btnCloseSet">閉じる</button></h2>
+
+  <h3>声</h3>
+  <div class="fld"><label>日本語</label><select id="selJa"></select><button class="sm" id="tryJa">試聴</button></div>
+  <div class="warn" id="warnJa" hidden>日本語の声が見つかりません。端末の既定の声で読みます。</div>
+  <div class="fld"><label>英語</label><select id="selEn"></select><button class="sm" id="tryEn">試聴</button></div>
+  <div class="warn" id="warnEn" hidden>英語の声が見つかりません。端末の既定の声で読みます。</div>
+
+  <h3>速さ（0.5〜1.5倍）</h3>
+  <div class="fld"><label>日本語</label><input type="range" id="rateJa" min="0.5" max="1.5" step="0.05"><span class="val" id="rateJaV"></span></div>
+  <div class="fld"><label>英語</label><input type="range" id="rateEn" min="0.5" max="1.5" step="0.05"><span class="val" id="rateEnV"></span></div>
+
+  <h3>読み方辞書（この端末に保存）</h3>
+  <div class="note">単語を日本語の読み（カタカナ）にすると日本語の声で、英語の綴りにすると英語の声で読みます。大文字だけの略語は、登録しないと1文字ずつ読みます。</div>
+  <div id="dictList"></div>
+  <div class="add">
+    <input type="text" id="dK" placeholder="単語 例: PCIT" autocapitalize="off" autocorrect="off">
+    <input type="text" id="dV" placeholder="読み 例: ピーシーアイティー" autocapitalize="off" autocorrect="off">
+    <button class="sm" id="dAdd">追加</button>
+  </div>
+  <div style="margin-top:8px"><button class="sm" id="dExample">例を追加（PCIT・DPICS）</button></div>
+
+  <h3>使い方メモ</h3>
+  <div class="note">
+    ・音が出ないとき：マナーモード・音量を確認。<br>
+    ・設定 &gt; アクセシビリティ &gt; 読み上げコンテンツ &gt; 声 で高音質の声を追加できます（追加した声がここに出ない場合があります）。<br>
+    ・一時停止は「止めて、今の区切りの頭から読み直す」方式です。<br>
+    ・ホーム画面に追加：Safariの共有ボタン &gt; ホーム画面に追加。ホーム画面から開くと、保存データはSafariとは別になることがあります。<br>
+    ・画面ロックやアプリ切替で読み上げは止まります（再生ボタンで続きから）。
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+/*CORE_START*/
+const LETTER={A:'ay',B:'bee',C:'see',D:'dee',E:'ee',F:'eff',G:'jee',H:'aitch',I:'eye',J:'jay',K:'kay',L:'ell',M:'em',N:'en',O:'oh',P:'pee',Q:'cue',R:'ar',S:'ess',T:'tee',U:'you',V:'vee',W:'double you',X:'ex',Y:'why',Z:'zee'};
+const RE_JA=/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}\u30FC\u3005\u3006]/u;
+const RE_SPEAK=/[\p{L}\p{N}]/u;
+const RE_EN_WORD=/(?:[0-9]+[A-Za-z]|[A-Za-z])[A-Za-z0-9]*(?:['\u2019\-][A-Za-z0-9]+)*/y;
+const OPEN='([{（［｛「『【〔〈《“‘«';
+const CLOSERS='」』）)”’"\'】〕〉》]］｝}»';
+const ABBR=/(?:^|[^A-Za-z])(?:Dr|Mr|Mrs|Ms|Prof|Sr|Jr|vs|al|Fig|Figs|Eq|No|Nos|Vol|pp|ca|cf|approx|Inc|Ltd|St|e\.g|i\.e)$/i;
+const LIMIT={ja:70,en:140};
+
+function normalize(t){
+  return String(t).replace(/\r\n?/g,'\n')
+    .replace(/[\uFF21-\uFF3A\uFF41-\uFF5A\uFF10-\uFF19]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0))
+    .replace(/\u00a0/g,' ');
+}
+function prepDict(arr){
+  return (arr||[]).map(e=>({k:normalize(e.k).trim(),v:normalize(e.v).trim()}))
+    .filter(e=>e.k&&e.v).sort((a,b)=>b.k.length-a.k.length);
+}
+function splitSentences(text){
+  const out=[];
+  for(const line of normalize(text).split('\n')){
+    const L=line.trim(); if(!L) continue;
+    let start=0,i=0;
+    while(i<L.length){
+      const c=L[i]; let cut=false;
+      if('。！？!?'.includes(c)){
+        let j=i+1;
+        while(j<L.length&&'。！？!?'.includes(L[j])) j++;
+        const ascii=/[!?]/.test(c), nx=L[j];
+        if(ascii&&nx!==undefined&&!(/\s/.test(nx)||RE_JA.test(nx)||CLOSERS.includes(nx))){ i=j; continue; }
+        while(j<L.length&&CLOSERS.includes(L[j])) j++;
+        i=j; cut=true;
+      }else if(c==='.'){
+        let j=i+1; while(j<L.length&&L[j]==='.') j++;
+        const nx=L[j];
+        if(j-i===1&&(nx===undefined||/\s/.test(nx)||RE_JA.test(nx)||CLOSERS.includes(nx))&&!ABBR.test(L.slice(start,i))){
+          let k=j; while(k<L.length&&CLOSERS.includes(L[k])) k++;
+          const m=L.slice(k).match(/\S/);
+          if(!m||!/[a-z]/.test(m[0])){ i=k; cut=true; } else i=j;
+        }else i=j;
+      }else i++;
+      if(cut){ const s=L.slice(start,i).trim(); if(s) out.push(s); start=i; }
+    }
+    const rest=L.slice(start).trim(); if(rest) out.push(rest);
+  }
+  return out;
+}
+function enSay(w){
+  return w.split('-').map(p=>{
+    if(/^[A-Z0-9]+$/.test(p)&&(p.match(/[A-Z]/g)||[]).length>=2)
+      return (p.match(/[A-Z]|[0-9]+/g)||[]).map(m=>LETTER[m]||m).join(' ');
+    return p;
+  }).join(' ');
+}
+function dictAt(s,i,dict){
+  for(const e of dict){
+    const k=e.k; let ok=false;
+    if(s.startsWith(k,i)) ok=true;
+    else if(k===k.toLowerCase()&&k!==k.toUpperCase()&&s.substr(i,k.length).toLowerCase()===k) ok=true;
+    if(!ok) continue;
+    if(/^[A-Za-z0-9]/.test(k)&&i>0&&/[A-Za-z0-9]/.test(s[i-1])) continue;
+    const nx=s[i+k.length];
+    if(/[A-Za-z0-9]$/.test(k)&&nx!==undefined&&/[A-Za-z0-9]/.test(nx)) continue;
+    return e;
+  }
+  return null;
+}
+function tokenize(s,dict){
+  const toks=[]; let i=0;
+  while(i<s.length){
+    const d=dictAt(s,i,dict);
+    if(d){ toks.push({text:s.substr(i,d.k.length),say:d.v,lang:RE_JA.test(d.v)?'ja':'en'}); i+=d.k.length; continue; }
+    RE_EN_WORD.lastIndex=i;
+    const m=RE_EN_WORD.exec(s);
+    if(m){ toks.push({text:m[0],say:enSay(m[0]),lang:'en'}); i+=m[0].length; continue; }
+    const cp=String.fromCodePoint(s.codePointAt(i));
+    toks.push({text:cp,say:cp,lang:RE_JA.test(cp)?'ja':null}); i+=cp.length;
+  }
+  return toks;
+}
+function assignLangs(t,fallback){
+  const n=t.length; let i=0;
+  while(i<n){
+    if(t[i].lang){ i++; continue; }
+    let j=i; while(j<n&&!t[j].lang) j++;
+    const A=i>0?t[i-1].lang:null, B=j<n?t[j].lang:null;
+    let la,lb,split=j;
+    if(!A&&!B){ la=lb=fallback; }
+    else if(!A){ la=lb=B; }
+    else if(!B){ la=lb=A; }
+    else if(A===B){ la=lb=A; }
+    else{
+      la=A; lb=B;
+      while(split>i){
+        const x=t[split-1].text;
+        if(OPEN.includes(x)||(B==='ja'&&/^[0-9.,]$/.test(x))) split--; else break;
+      }
+    }
+    for(let k=i;k<j;k++) t[k].lang=k<split?la:lb;
+    i=j;
+  }
+}
+function cleanSay(lang,s){
+  return s.replace(/[()（）\[\]{}［］｛｝「」『』【】〔〕〈〉《》“”"]/g,lang==='ja'?'':' ').replace(/\s+/g,' ').trim();
+}
+function chunkTokens(tokens,lang){
+  const lim=LIMIT[lang], total=tokens.reduce((a,t)=>a+t.say.length,0);
+  if(total<=lim) return [tokens];
+  const out=[]; let cur=[],len=0;
+  for(const t of tokens){
+    cur.push(t); len+=t.say.length;
+    const comma=/^[,;:、，；：。]$/.test(t.text);
+    if((len>=lim*0.5&&comma)||len>=lim){ out.push(cur); cur=[]; len=0; }
+  }
+  if(cur.length) out.push(cur);
+  return out;
+}
+function buildRuns(tokens){
+  const raw=[];
+  for(const t of tokens){
+    const last=raw[raw.length-1];
+    if(last&&last.lang===t.lang) last.tokens.push(t); else raw.push({lang:t.lang,tokens:[t]});
+  }
+  const say=r=>cleanSay(r.lang,r.tokens.map(t=>t.say).join(''));
+  const merged=[]; let pending=[];
+  for(const r of raw){
+    if(!RE_SPEAK.test(say(r))){
+      if(merged.length) merged[merged.length-1].tokens.push(...r.tokens); else pending.push(...r.tokens);
+    }else{
+      if(pending.length){ r.tokens=pending.concat(r.tokens); pending=[]; }
+      merged.push(r);
+    }
+  }
+  const runs=[];
+  for(const r of merged) for(const part of chunkTokens(r.tokens,r.lang)){
+    const x={lang:r.lang,tokens:part};
+    runs.push({lang:r.lang,text:part.map(t=>t.text).join(''),say:say(x)});
+  }
+  return runs.filter(r=>RE_SPEAK.test(r.say));
+}
+function parse(text,dictArr){
+  const dict=prepDict(dictArr), sentences=[], units=[]; let fb='ja';
+  for(const s of splitSentences(text)){
+    const toks=tokenize(s,dict);
+    assignLangs(toks,fb);
+    const runs=buildRuns(toks);
+    if(!runs.length) continue;
+    fb=runs[runs.length-1].lang;
+    const si=sentences.length, sent={units:[]};
+    runs.forEach((r,k)=>{ const u={...r,s:si,k,i:units.length}; units.push(u); sent.units.push(u); });
+    sentences.push(sent);
+  }
+  return {sentences,units};
+}
+/*CORE_END*/
+
+/* ============ UI ============ */
+const $=id=>document.getElementById(id);
+const synth=window.speechSynthesis;
+const KEY='mixed-reader:v1';
+const SAMPLE=[
+ 'このstudyではPCITの効果を検証した。',
+ 'Parent-Child Interaction Therapy（親子相互交流療法）は効果がある。',
+ 'in 2026 we started the program. 2026年に開始した。',
+ 'ＤＰＩＣＳで5分×3回codingする。'
+].join('\n');
+let cfg={text:'',jaVoice:'',enVoice:'',jaRate:1,enRate:1,dict:[]};
+try{ Object.assign(cfg,JSON.parse(localStorage.getItem(KEY)||'{}')); }catch(e){}
+if(!Array.isArray(cfg.dict)) cfg.dict=[];
+let saveT=null;
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify(cfg)); }catch(e){} }
+function saveSoon(){ clearTimeout(saveT); saveT=setTimeout(save,300); }
+
+let toastT=null;
+function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),2600); }
+
+/* --- voices --- */
+let voices=[], voiceLists={ja:[],en:[]};
+const BADV=/^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Deranged|Good News|Hysterical|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Ralph|Kathy)\b/i;
+function vlang(v){ return (v.lang||'').replace('_','-').toLowerCase(); }
+function vscore(v,lang){
+  let s=0; const n=v.name+' '+v.voiceURI;
+  if(/premium|enhanced|プレミアム|拡張|高品質/i.test(n)) s+=30;
+  if(BADV.test(v.name)) s-=100;
+  const l=vlang(v);
+  if(lang==='ja'&&l==='ja-jp') s+=10;
+  if(lang==='en'&&l==='en-us') s+=10;
+  if(v.default) s+=3;
+  if(v.localService) s+=1;
+  return s;
+}
+function loadVoices(){
+  if(!synth) return;
+  const vs=synth.getVoices()||[];
+  if(vs.length===voices.length&&vs.length) return;
+  voices=vs;
+  for(const lang of ['ja','en']){
+    voiceLists[lang]=voices.filter(v=>vlang(v).startsWith(lang)).map((v,i)=>({v,i,s:vscore(v,lang)}))
+      .sort((a,b)=>b.s-a.s||a.i-b.i).map(x=>x.v);
+  }
+  fillVoiceSelects();
+}
+function fillVoiceSelects(){
+  for(const [lang,sel,warn] of [['ja',$('selJa'),$('warnJa')],['en',$('selEn'),$('warnEn')]]){
+    const list=voiceLists[lang], saved=cfg[lang+'Voice'];
+    sel.innerHTML='';
+    const o=document.createElement('option'); o.value=''; o.textContent='自動（おすすめ）'; sel.appendChild(o);
+    for(const v of list){ const x=document.createElement('option'); x.value=v.voiceURI; x.textContent=v.name+' ('+v.lang+')'; sel.appendChild(x); }
+    sel.value=list.some(v=>v.voiceURI===saved)?saved:'';
+    warn.hidden=list.length>0||voices.length===0;
+  }
+}
+function pickVoice(lang){
+  if(!voices.length) loadVoices();
+  const list=voiceLists[lang], saved=cfg[lang+'Voice'];
+  if(saved){ const v=list.find(v=>v.voiceURI===saved); if(v) return v; }
+  return list[0]||null;   // 保存した声が無い・未設定なら、その言語で一番良い声を自動選択
+}
+if(synth){
+  if(synth.addEventListener) synth.addEventListener('voiceschanged',loadVoices); else synth.onvoiceschanged=loadVoices;
+  loadVoices();
+  let tries=0; const poll=setInterval(()=>{ loadVoices(); if(voices.length||++tries>30) clearInterval(poll); },400);
+}else{
+  document.addEventListener('DOMContentLoaded',()=>toast('このブラウザは音声読み上げに対応していません'));
+}
+
+/* --- parse & render --- */
+let parsed={sentences:[],units:[]}, runEls=[], sentEls=[];
+function rebuild(){
+  parsed=parse($('ta').value,cfg.dict);
+  const list=$('list'); list.innerHTML=''; runEls=[]; sentEls=[];
+  if(!parsed.units.length){
+    const d=document.createElement('div'); d.className='empty'; d.textContent='文章を貼り付けて「▶ 再生」を押してください（「サンプル」で試せます）'; list.appendChild(d);
+  }
+  parsed.sentences.forEach(s=>{
+    const d=document.createElement('div'); d.className='sent'; sentEls.push(d);
+    s.units.forEach(u=>{
+      const sp=document.createElement('span'); sp.className='run '+u.lang; sp.textContent=u.text; sp.dataset.i=u.i;
+      runEls[u.i]=sp; d.appendChild(sp);
+    });
+    list.appendChild(d);
+  });
+  updateUI();
+}
+
+/* --- playback engine --- */
+let st='idle', cur=0, gen=0, utt=null, wd=null, errN=0, markedI=-1, markedS=-1;
+function mark(){
+  if(markedI>=0&&runEls[markedI]) runEls[markedI].classList.remove('cur');
+  if(markedS>=0&&sentEls[markedS]) sentEls[markedS].classList.remove('curS');
+  markedI=markedS=-1;
+  if(st==='idle'||!parsed.units[cur]) return;
+  const u=parsed.units[cur];
+  markedI=cur; markedS=u.s;
+  runEls[cur].classList.add('cur'); sentEls[u.s].classList.add('curS');
+  const L=$('list'), r=runEls[cur].getBoundingClientRect(), lr=L.getBoundingClientRect();
+  if(r.top<lr.top+10||r.bottom>lr.bottom-10){
+    L.scrollTo({top:L.scrollTop+(r.top-lr.top)-L.clientHeight/2+r.height/2,behavior:'smooth'});
+  }
+}
+function updateUI(){
+  const n=parsed.units.length, u=parsed.units[cur];
+  $('btnPlay').textContent=st==='playing'?'⏸ 一時停止':(st==='paused'?'▶ 続きから':'▶ 再生');
+  let s='';
+  if(!n) s='文章がありません';
+  else if(st==='idle') s='停止中 ・ '+parsed.sentences.length+'文 / '+n+'区切り';
+  else s=(st==='playing'?'読み上げ中':'一時停止')+' ・ 区切り '+(cur+1)+'/'+n+' ・ '+(u.lang==='ja'?'日本語':'英語');
+  $('status').textContent=s;
+}
+function speakAt(i){
+  clearTimeout(wd);
+  const u=parsed.units[i];
+  gen++; const g=gen;
+  if(!u){ finish(); return; }
+  cur=i; st='playing'; mark(); updateUI();
+  const ut=new SpeechSynthesisUtterance(u.say);
+  const v=pickVoice(u.lang);
+  if(v){ ut.voice=v; ut.lang=v.lang; } else ut.lang=u.lang==='ja'?'ja-JP':'en-US';
+  ut.rate=Number(cfg[u.lang+'Rate'])||1;
+  ut.onend=()=>{ if(g!==gen||st!=='playing') return; errN=0; clearTimeout(wd); speakAt(cur+1); };
+  ut.onerror=e=>{
+    if(g!==gen) return;
+    if(e.error==='interrupted'||e.error==='canceled') return;
+    clearTimeout(wd);
+    if(++errN>4){ pause(); toast('読み上げに失敗しました。音量・声の設定を確認してください'); return; }
+    speakAt(cur+1);
+  };
+  utt=ut;                                   // 参照を保持（iOSでonendが来なくなるのを防ぐ）
+  const go=()=>{
+    if(g!==gen) return;
+    try{ if(synth.paused) synth.resume(); synth.speak(ut); }catch(e){ toast('読み上げを開始できません'); return; }
+    const per=u.lang==='ja'?350:120;
+    wd=setTimeout(()=>{ if(g!==gen||st!=='playing') return; try{synth.cancel();}catch(e){} speakAt(cur+1); },
+      4000+u.say.length*per/(ut.rate||1));   // onendが来ない時の保険
+  };
+  if(synth.speaking||synth.pending){ synth.cancel(); setTimeout(go,70); } else go();
+}
+function pause(){
+  if(st!=='playing') return;
+  st='paused'; gen++; clearTimeout(wd); try{synth.cancel();}catch(e){}
+  mark(); updateUI();
+}
+function stop(){
+  st='idle'; gen++; clearTimeout(wd); cur=0; errN=0;
+  if(synth) try{synth.cancel();}catch(e){}
+  mark(); updateUI();
+}
+function finish(){ stop(); }
+function ensureText(){
+  if(!parsed.units.length){ toast('先に文章を入れてください'); return false; }
+  if(!synth){ toast('このブラウザは音声読み上げに対応していません'); return false; }
+  return true;
+}
+function sentStart(si){ return parsed.sentences[si].units[0].i; }
+function goSentence(d){
+  if(!ensureText()) return;
+  const t=parsed.units[cur].s+d;
+  if(t<0){ if(st==='playing') speakAt(0); else { cur=0; if(st==='idle') st='paused'; mark(); updateUI(); } return; }
+  if(t>=parsed.sentences.length){ if(st==='playing') finish(); else toast('最後の文です'); return; }
+  const i=sentStart(t);
+  if(st==='playing') speakAt(i); else { cur=i; st='paused'; mark(); updateUI(); }
+}
+
+$('btnPlay').onclick=()=>{
+  if(!ensureText()) return;
+  if(st==='playing') pause(); else speakAt(st==='paused'?cur:0);
+};
+$('btnStop').onclick=()=>{ stop(); };
+$('btnPrev').onclick=()=>goSentence(-1);
+$('btnNext').onclick=()=>goSentence(+1);
+$('btnRep').onclick=()=>{ if(!ensureText()) return; speakAt(sentStart(parsed.units[st==='idle'?0:cur].s)); };
+$('list').addEventListener('click',e=>{
+  const r=e.target.closest('.run'); if(!r||!synth) return;
+  speakAt(+r.dataset.i);
+});
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) pause(); });
+
+/* 確認ダイアログの代わり：もう一度タップで実行（confirmが使えない環境があるため） */
+function twoTap(btn,label){
+  if(btn.dataset.armed){ clearTimeout(+btn.dataset.armed); btn.textContent=btn.dataset.orig; delete btn.dataset.armed; return true; }
+  btn.dataset.orig=btn.textContent; btn.textContent=label;
+  btn.dataset.armed=setTimeout(()=>{ btn.textContent=btn.dataset.orig; delete btn.dataset.armed; },3000);
+  toast('もう一度タップで実行します');
+  return false;
+}
+/* --- text box --- */
+function onText(){ if(st!=='idle') stop(); cfg.text=$('ta').value; saveSoon(); rebuild(); }
+let inpT=null;
+$('ta').addEventListener('input',()=>{ clearTimeout(inpT); inpT=setTimeout(onText,250); });
+$('btnSample').onclick=()=>{
+  const t=$('ta').value.trim();
+  if(t&&t!==SAMPLE&&!twoTap($('btnSample'),'置換？')) return;
+  $('ta').value=SAMPLE; onText();
+};
+$('btnClear').onclick=()=>{
+  if(!$('ta').value) return;
+  if(!twoTap($('btnClear'),'本当に？')) return;
+  $('ta').value=''; onText();
+};
+$('btnPaste').onclick=async()=>{
+  try{
+    const t=await navigator.clipboard.readText();
+    if(!t){ toast('クリップボードが空です'); return; }
+    $('ta').value=t; onText();
+  }catch(e){ $('ta').focus(); toast('欄を長押しして「ペースト」してください'); }
+};
+
+/* --- settings --- */
+const setSheet=o=>document.body.classList.toggle('sheet',o);
+$('btnSet').onclick=()=>{ loadVoices(); setSheet(true); };
+$('btnCloseSet').onclick=()=>setSheet(false);
+$('sheetBg').onclick=()=>setSheet(false);
+$('selJa').onchange=e=>{ cfg.jaVoice=e.target.value; save(); };
+$('selEn').onchange=e=>{ cfg.enVoice=e.target.value; save(); };
+for(const l of ['Ja','En']){
+  const key=l.toLowerCase()+'Rate', r=$('rate'+l), v=$('rate'+l+'V');
+  r.value=cfg[key]; v.textContent='×'+Number(r.value).toFixed(2);
+  r.oninput=()=>{ cfg[key]=Number(r.value); v.textContent='×'+Number(r.value).toFixed(2); saveSoon(); };
+}
+function tryVoice(lang){
+  if(!synth) return;
+  if(st!=='idle') stop();
+  gen++; synth.cancel();
+  const ut=new SpeechSynthesisUtterance(lang==='ja'?'これは日本語の声のテストです。':'This is a test of the English voice.');
+  const v=pickVoice(lang);
+  if(v){ ut.voice=v; ut.lang=v.lang; } else ut.lang=lang==='ja'?'ja-JP':'en-US';
+  ut.rate=Number(cfg[lang+'Rate'])||1; utt=ut; synth.speak(ut);
+}
+$('tryJa').onclick=()=>tryVoice('ja');
+$('tryEn').onclick=()=>tryVoice('en');
+
+function renderDict(){
+  const box=$('dictList'); box.innerHTML='';
+  cfg.dict.forEach((e,i)=>{
+    const d=document.createElement('div'); d.className='dictRow';
+    const a=document.createElement('span'); a.textContent=e.k;
+    const ar=document.createElement('span'); ar.className='arrow'; ar.textContent='→';
+    const b=document.createElement('span'); b.textContent=e.v;
+    const x=document.createElement('button'); x.className='sm'; x.textContent='削除';
+    x.onclick=()=>{ cfg.dict.splice(i,1); save(); renderDict(); onText(); };
+    d.append(a,ar,b,x); box.appendChild(d);
+  });
+}
+function addDict(k,v){
+  k=k.trim(); v=v.trim(); if(!k||!v) return false;
+  const nk=normalize(k), j=cfg.dict.findIndex(e=>normalize(e.k)===nk);
+  if(j>=0) cfg.dict[j]={k,v}; else cfg.dict.push({k,v});
+  return true;
+}
+$('dAdd').onclick=()=>{
+  if(!addDict($('dK').value,$('dV').value)){ toast('単語と読みを入れてください'); return; }
+  $('dK').value=''; $('dV').value=''; save(); renderDict(); onText();
+};
+$('dExample').onclick=()=>{ addDict('PCIT','ピーシーアイティー'); addDict('DPICS','ディーピックス'); save(); renderDict(); onText(); };
+
+/* --- icon for home screen --- */
+try{
+  const c=document.createElement('canvas'); c.width=c.height=180; const x=c.getContext('2d');
+  x.fillStyle='#2563eb'; x.fillRect(0,0,180,180);
+  x.fillStyle='#fff'; x.textAlign='center'; x.textBaseline='middle';
+  x.font='bold 84px sans-serif'; x.fillText('あA',90,92);
+  $('touchIcon').href=c.toDataURL('image/png');
+}catch(e){}
+
+/* --- init --- */
+$('ta').value=cfg.text||'';
+renderDict(); fillVoiceSelects(); rebuild();
+</script>
+</body>
+</html>
