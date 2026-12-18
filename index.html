@@ -97,6 +97,7 @@ input[type=range]{flex:1;height:36px}
 .dictRow .arrow{flex:0 0 auto;color:var(--sub)}
 .add{display:flex;gap:6px;margin-top:8px}
 .add input{flex:1;width:0}
+.note a{color:var(--accent);font-weight:600}
 .note{font-size:13px;line-height:1.65;color:var(--sub)}
 .warn{color:#c2410c;font-size:13px;margin:-4px 0 8px}
 #toast{position:fixed;left:50%;bottom:calc(190px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;
@@ -174,7 +175,8 @@ input[type=range]{flex:1;height:36px}
   <div style="margin-top:8px"><button class="sm" id="dExample">例を追加（PCIT・DPICS）</button></div>
 
   <h3 id="cloudH">クラウド連携（Dropbox / Google ドライブ）</h3>
-  <div class="note">自分で取得したキーをこの端末にだけ保存します（設定手順は README の「クラウド連携の設定」）。空欄ならそのボタンは使えません。</div>
+  <div class="note">自分で取得したキーをこの端末にだけ保存します。空欄ならそのボタンは使えません。<br>
+    <a href="https://github.com/mokobear-git/mixed-reader#クラウド連携の設定" target="_blank" rel="noopener">▶ 設定手順（README：クラウド連携の設定）</a></div>
   <div class="fld"><label>Dropbox</label><input type="text" id="kDbx" placeholder="アプリキー" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
   <div class="fld"><label>Google</label><input type="text" id="kGcid" placeholder="OAuthクライアントID" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
   <div class="fld"><label></label><input type="text" id="kGkey" placeholder="APIキー" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
