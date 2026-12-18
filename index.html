@@ -31,6 +31,15 @@ header{display:flex;align-items:center;gap:6px;padding:8px 12px 4px}
 header h1{font-size:15px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hb{min-height:40px;padding:0 9px;border:1px solid var(--line);background:var(--card);color:var(--ink);
   border-radius:10px;font-size:14px;white-space:nowrap}
+@media (max-width:480px){ header h1{display:none} header .hb{flex:1;padding:0 4px} }
+body.hasdoc #ta{height:72px;min-height:72px}
+#docbar{display:flex;align-items:center;gap:6px;margin:4px 12px 0;padding:4px 8px;background:var(--card);
+  border:1px solid var(--line);border-radius:12px;font-size:13px}
+#docbar[hidden]{display:none}
+#docName{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--sub)}
+#docbar .hb{min-height:40px;min-width:40px;padding:0 8px}
+#pgNum{width:58px;font-size:16px;text-align:center;padding:8px 4px}
+#pgMax{white-space:nowrap;color:var(--sub)}
 #ta{margin:4px 12px 0;height:112px;min-height:112px;resize:none;padding:10px;font-size:16px;line-height:1.5;
   border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-family:inherit}
 .hint{margin:6px 14px 0;font-size:12px;line-height:1.5;color:var(--sub)}
@@ -64,7 +73,7 @@ body.sheet #sheetBg,body.sheet #sheet{display:block}
 #sheet h3{font-size:14px;margin:18px 0 6px;color:var(--sub)}
 .fld{display:flex;gap:8px;align-items:center;margin-bottom:10px}
 .fld label{width:64px;font-size:14px}
-select,input[type=text]{font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);
+select,input[type=text],input[type=number]{font-size:16px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);
   color:var(--ink);min-width:0;font-family:inherit}
 select{flex:1}
 input[type=range]{flex:1;height:36px}
@@ -85,12 +94,22 @@ input[type=range]{flex:1;height:36px}
 <body>
 <div id="app">
   <header>
-    <h1>ミックス読み上げ</h1>
+    <h1>読み上げ</h1>
     <button class="hb" id="btnSample">サンプル</button>
     <button class="hb" id="btnPaste">貼付</button>
+    <button class="hb" id="btnFile">ファイル</button>
     <button class="hb" id="btnClear">消去</button>
     <button class="hb" id="btnSet" aria-label="設定">⚙</button>
+    <input type="file" id="fileIn" hidden accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain">
   </header>
+  <div id="docbar" hidden>
+    <span id="docName"></span>
+    <button class="hb" id="pgPrev" aria-label="前のページ">◀</button>
+    <input type="number" id="pgNum" min="1" inputmode="numeric">
+    <span id="pgMax"></span>
+    <button class="hb" id="pgNext" aria-label="次のページ">▶</button>
+    <button class="hb" id="docClose" aria-label="ファイルを閉じる">✕</button>
+  </div>
   <textarea id="ta" placeholder="ここに日本語と英語が混じった文章を貼り付け" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
   <div class="hint">音が出ないとき：<b>マナーモード・音量を確認</b><br>設定 &gt; アクセシビリティ &gt; 読み上げコンテンツ &gt; 声 で高音質の声を追加できます</div>
   <div class="legend">下線 <i class="ja"></i>日本語の声<i class="en"></i>英語の声　／　区切りをタップでそこから再生</div>
@@ -312,11 +331,20 @@ const SAMPLE=[
  'in 2026 we started the program. 2026年に開始した。',
  'ＤＰＩＣＳで5分×3回codingする。'
 ].join('\n');
-let cfg={text:'',jaVoice:'',enVoice:'',jaRate:1,enRate:1,dict:[]};
+let doc=null;   // 読み込み中のファイル {name,n,page,cache,get(p),persist}
+let cfg={text:'',jaVoice:'',enVoice:'',jaRate:1,enRate:1,dict:[],doc:null};
 try{ Object.assign(cfg,JSON.parse(localStorage.getItem(KEY)||'{}')); }catch(e){}
 if(!Array.isArray(cfg.dict)) cfg.dict=[];
 let saveT=null;
-function save(){ try{ localStorage.setItem(KEY,JSON.stringify(cfg)); }catch(e){} }
+function save(){
+  // Word/テキストは全ページを保存（大きすぎて入らなければ文書は保存しない）。PDFは保存しない（再度選び直す）
+  cfg.doc=(typeof doc!=='undefined'&&doc&&doc.persist)
+    ?{name:doc.name,page:doc.page,pages:Array.from({length:doc.n},(_,i)=>doc.cache[i+1]||'')}:null;
+  try{ localStorage.setItem(KEY,JSON.stringify(cfg)); }
+  catch(e){
+    if(cfg.doc){ cfg.doc=null; try{ localStorage.setItem(KEY,JSON.stringify(cfg)); }catch(e2){} }
+  }
+}
 function saveSoon(){ clearTimeout(saveT); saveT=setTimeout(save,300); }
 
 let toastT=null;
@@ -453,7 +481,10 @@ function stop(){
   if(synth) try{synth.cancel();}catch(e){}
   mark(); updateUI();
 }
-function finish(){ stop(); }
+function finish(){
+  if(st==='playing'&&doc&&doc.page<doc.n){ openPage(doc.page+1,{play:true}); return; }   // 次のページへ続けて読む
+  stop();
+}
 function ensureText(){
   if(!parsed.units.length){ toast('先に文章を入れてください'); return false; }
   if(!synth){ toast('このブラウザは音声読み上げに対応していません'); return false; }
@@ -463,8 +494,14 @@ function sentStart(si){ return parsed.sentences[si].units[0].i; }
 function goSentence(d){
   if(!ensureText()) return;
   const t=parsed.units[cur].s+d;
-  if(t<0){ if(st==='playing') speakAt(0); else { cur=0; if(st==='idle') st='paused'; mark(); updateUI(); } return; }
-  if(t>=parsed.sentences.length){ if(st==='playing') finish(); else toast('最後の文です'); return; }
+  if(t<0){
+    if(doc&&doc.page>1){ openPage(doc.page-1,{play:st==='playing',last:true,dir:-1}); return; }
+    if(st==='playing') speakAt(0); else { cur=0; if(st==='idle') st='paused'; mark(); updateUI(); } return;
+  }
+  if(t>=parsed.sentences.length){
+    if(doc&&doc.page<doc.n){ openPage(doc.page+1,{play:st==='playing',dir:1}); return; }
+    if(st==='playing') finish(); else toast('最後の文です'); return;
+  }
   const i=sentStart(t);
   if(st==='playing') speakAt(i); else { cur=i; st='paused'; mark(); updateUI(); }
 }
@@ -492,7 +529,12 @@ function twoTap(btn,label){
   return false;
 }
 /* --- text box --- */
-function onText(){ if(st!=='idle') stop(); cfg.text=$('ta').value; saveSoon(); rebuild(); }
+function onText(){
+  if(st!=='idle') stop();
+  cfg.text=$('ta').value;
+  if(doc) doc.cache[doc.page]=cfg.text;
+  saveSoon(); rebuild();
+}
 let inpT=null;
 $('ta').addEventListener('input',()=>{ clearTimeout(inpT); inpT=setTimeout(onText,250); });
 $('btnSample').onclick=()=>{
@@ -561,6 +603,181 @@ $('dAdd').onclick=()=>{
 };
 $('dExample').onclick=()=>{ addDict('PCIT','ピーシーアイティー'); addDict('DPICS','ディーピックス'); save(); renderDict(); onText(); };
 
+/* ============ ファイル読み込み（PDF / Word / テキスト） ============ */
+let loadTok=0;
+function setDoc(d){
+  doc=d;
+  $('docbar').hidden=!d; document.body.classList.toggle('hasdoc',!!d);
+  if(d){ $('docName').textContent=d.name; $('pgNum').max=d.n; $('pgMax').textContent='/ '+d.n; $('pgNum').value=d.page; }
+  saveSoon();
+}
+async function docText(p){
+  if(doc.cache[p]!==undefined) return doc.cache[p];
+  const t=await doc.get(p); doc.cache[p]=t; return t;
+}
+async function openPage(p,opt){
+  opt=opt||{};
+  if(!doc) return;
+  p=Math.max(1,Math.min(doc.n,Math.round(p)||1));
+  const tok=++loadTok, d=doc;
+  stop();
+  let text='';
+  try{ text=await docText(p); }catch(e){ if(tok===loadTok) toast('ページを読み込めませんでした（'+p+'）'); text=''; }
+  if(tok!==loadTok||d!==doc) return;
+  doc.page=p; $('pgNum').value=p;
+  $('ta').value=text; cfg.text=text; saveSoon(); rebuild();
+  const dir=opt.dir||(opt.play?1:0);
+  if(!parsed.units.length&&dir&&p+dir>=1&&p+dir<=doc.n){ openPage(p+dir,Object.assign({},opt,{dir})); return; }   // 文字が無いページは飛ばす
+  if(!parsed.units.length) toast('このページに読める文字がありません（画像のみのページ？）');
+  if(p<doc.n) docText(p+1).catch(()=>{});                                                // 次のページを先読み
+  if(parsed.units.length){
+    if(opt.play) speakAt(opt.last?sentStart(parsed.sentences.length-1):0);
+    else if(opt.last){ cur=sentStart(parsed.sentences.length-1); st='paused'; mark(); updateUI(); }
+  }
+}
+$('pgPrev').onclick=()=>doc&&openPage(doc.page-1,{play:st==='playing'});
+$('pgNext').onclick=()=>doc&&openPage(doc.page+1,{play:st==='playing'});
+$('pgNum').onchange=()=>doc&&openPage(+$('pgNum').value,{play:st==='playing'});
+$('docClose').onclick=()=>{ stop(); loadTok++; setDoc(null); toast('ファイルを閉じました（今のページの文章は残しています）'); };
+$('btnFile').onclick=()=>{ $('fileIn').value=''; $('fileIn').click(); };
+$('fileIn').onchange=e=>{ const f=e.target.files&&e.target.files[0]; if(f) openFile(f); };
+
+function loadScript(src){
+  return new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=()=>rej(new Error('script '+src)); document.head.appendChild(s); });
+}
+async function getPdfjs(){
+  if(!window.pdfjsLib) await loadScript('lib/pdf.min.js');
+  pdfjsLib.GlobalWorkerOptions.workerSrc='lib/pdf.worker.min.js';
+  return pdfjsLib;
+}
+async function openFile(f){
+  const name=f.name||'ファイル', ext=(name.split('.').pop()||'').toLowerCase();
+  stop(); loadTok++;
+  $('status').textContent='読み込み中… '+name;
+  try{
+    let d;
+    if(ext==='pdf'||f.type==='application/pdf') d=await openPdf(f);
+    else if(ext==='docx') d=await openDocx(f);
+    else if(ext==='doc'){ toast('古い .doc は未対応です。Wordで .docx に保存し直してください'); updateUI(); return; }
+    else if(ext==='txt'||f.type==='text/plain') d=await openTxt(f);
+    else { toast('PDF・Word(.docx)・テキスト(.txt)に対応しています'); updateUI(); return; }
+    d.name=name; d.page=1; d.cache=d.cache||{};
+    setDoc(d);
+    await openPage(1);
+    toast(name+'：'+d.n+(d.unit||'ページ'));
+  }catch(e){
+    console.error(e);
+    toast(e&&e.name==='PasswordException'?'パスワード付きPDFは未対応です':'読み込めませんでした：'+(e&&e.message||e));
+    updateUI();
+  }
+}
+
+/* --- テキスト --- */
+async function openTxt(f){
+  const buf=await f.arrayBuffer(); let t;
+  try{ t=new TextDecoder('utf-8',{fatal:true}).decode(buf); }catch(e){ t=new TextDecoder('shift_jis').decode(buf); }
+  return pagesFromParagraphs(t.replace(/\r\n?/g,'\n').split('\n'),'セクション');
+}
+function pagesFromParagraphs(paras,unit){
+  const pages=[]; let cur=[],len=0;
+  for(const p of paras){ cur.push(p); len+=p.length+1; if(len>=2500){ pages.push(cur.join('\n')); cur=[]; len=0; } }
+  if(cur.some(x=>x.trim())||!pages.length) pages.push(cur.join('\n'));
+  const cache={}; pages.forEach((t,i)=>cache[i+1]=t);
+  return {n:pages.length,cache,get:async p=>cache[p]||'',persist:true,unit};
+}
+
+/* --- Word (.docx)：zipを自前で開いて word/document.xml を読む --- */
+async function unzipEntry(buf,wanted){
+  const dv=new DataView(buf), u8=new Uint8Array(buf);
+  let e=-1;
+  for(let i=buf.byteLength-22;i>=Math.max(0,buf.byteLength-65557);i--){ if(dv.getUint32(i,true)===0x06054b50){ e=i; break; } }
+  if(e<0) throw new Error('Wordファイルではありません');
+  const count=dv.getUint16(e+10,true); let p=dv.getUint32(e+16,true);
+  for(let k=0;k<count;k++){
+    if(dv.getUint32(p,true)!==0x02014b50) break;
+    const method=dv.getUint16(p+10,true), csize=dv.getUint32(p+20,true), nlen=dv.getUint16(p+28,true),
+          elen=dv.getUint16(p+30,true), clen=dv.getUint16(p+32,true), lho=dv.getUint32(p+42,true);
+    const name=new TextDecoder().decode(u8.subarray(p+46,p+46+nlen));
+    if(name===wanted){
+      const start=lho+30+dv.getUint16(lho+26,true)+dv.getUint16(lho+28,true);
+      const data=u8.subarray(start,start+csize);
+      if(method===0) return data.slice().buffer;
+      if(method!==8) throw new Error('未対応の圧縮方式');
+      if(typeof DecompressionStream==='undefined') throw new Error('このブラウザは .docx の展開に未対応です（iOS 16.4以降が必要）');
+      return await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+    }
+    p+=46+nlen+elen+clen;
+  }
+  throw new Error('本文が見つかりません');
+}
+const SKIP_TAGS=new Set(['rt','Fallback','delText','instrText','del']);   // ルビの読み・重複する図形・削除済み文字は読まない
+function wText(node){
+  let s='';
+  for(const c of node.childNodes){
+    if(c.nodeType!==1) continue;
+    const n=c.localName;
+    if(SKIP_TAGS.has(n)) continue;
+    if(n==='t') s+=c.textContent;
+    else if(n==='tab') s+=' ';
+    else if(n==='br'||n==='cr') s+='\n';
+    else if(n==='p'&&c!==node) continue;
+    else s+=wText(c);
+  }
+  return s;
+}
+function docxParagraphs(xml){
+  const dom=new DOMParser().parseFromString(xml,'application/xml');
+  if(dom.getElementsByTagName('parsererror').length) throw new Error('本文を解析できません');
+  const out=[];
+  const walk=n=>{ for(const c of n.childNodes){ if(c.nodeType!==1||SKIP_TAGS.has(c.localName)) continue; if(c.localName==='p') out.push(wText(c).replace(/[ \t]+/g,' ').trim()); else walk(c); } };
+  walk(dom.documentElement);
+  return out;
+}
+async function openDocx(f){
+  const xml=new TextDecoder().decode(await unzipEntry(await f.arrayBuffer(),'word/document.xml'));
+  const paras=docxParagraphs(xml).filter(x=>x!=='');
+  if(!paras.length) throw new Error('文章がありません');
+  return pagesFromParagraphs(paras,'セクション');
+}
+
+/* --- PDF：pdf.js（lib/ から必要になった時だけ読む）。ページごとに文字を取り出す --- */
+const RE_JAC=/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}\u30FC\u3001\u3002\u300C-\u300F\uFF08\uFF09]/u;
+function joinPdfLines(lines){
+  let out='';
+  for(let i=0;i<lines.length;i++){
+    const L=lines[i], t=L.s.trim();
+    if(!t||/^[-–—]?\s*\d{1,4}\s*[-–—]?$/.test(t)) continue;           // 空行・ページ番号だけの行
+    out+=t;
+    const nx=lines.slice(i+1).find(x=>x.s.trim()&&!/^[-–—]?\s*\d{1,4}\s*[-–—]?$/.test(x.s.trim()));
+    if(!nx) break;
+    const gap=L.y-nx.y, nt=nx.s.trim();
+    if(gap>L.h*1.8||gap<-L.h) out+='\n';                                   // 段落の空き・段/ページの切れ目
+    else if(/[。！？.!?:：」』]$/.test(t)) out+='\n';
+    else if(RE_JAC.test(t.slice(-1))&&RE_JAC.test(nt[0])) out+='';
+    else if(/[a-z]-$/.test(t)&&/^[a-z]/.test(nt)) out=out.slice(0,-1);     // 行末ハイフン
+    else out+=' ';
+  }
+  return out.trim();
+}
+async function pdfPageText(page){
+  const tc=await page.getTextContent(), lines=[]; let cur=null;
+  for(const it of tc.items){
+    if(it.str===undefined) continue;
+    const y=it.transform[5], h=Math.abs(it.transform[3])||it.height||10;
+    if(!cur||Math.abs(y-cur.y)>h*0.5){ cur={s:'',y,h}; lines.push(cur); }
+    cur.s+=it.str;
+    if(it.hasEOL) cur=null;
+  }
+  return joinPdfLines(lines);
+}
+async function openPdf(f){
+  const lib=await getPdfjs();
+  const data=await f.arrayBuffer();
+  const pdf=await lib.getDocument({data,cMapUrl:'lib/cmaps/',cMapPacked:true,isEvalSupported:false}).promise;
+  return {n:pdf.numPages,cache:{},persist:false,unit:'ページ',
+    get:async p=>{ const pg=await pdf.getPage(p); try{ return await pdfPageText(pg); } finally{ pg.cleanup(); } }};
+}
+
 /* --- icon for home screen --- */
 try{
   const c=document.createElement('canvas'); c.width=c.height=180; const x=c.getContext('2d');
@@ -573,6 +790,12 @@ try{
 /* --- init --- */
 $('ta').value=cfg.text||'';
 renderDict(); fillVoiceSelects(); rebuild();
+if(cfg.doc&&Array.isArray(cfg.doc.pages)&&cfg.doc.pages.length){   // 前回のWord/テキストを復元
+  const cache={}; cfg.doc.pages.forEach((t,i)=>cache[i+1]=t);
+  const p=Math.max(1,Math.min(cfg.doc.pages.length,cfg.doc.page|0||1));
+  setDoc({name:cfg.doc.name,n:cfg.doc.pages.length,page:p,cache,get:async q=>cache[q]||'',persist:true,unit:'セクション'});
+  openPage(p);
+}
 </script>
 </body>
 </html>
