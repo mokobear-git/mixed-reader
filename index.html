@@ -64,11 +64,9 @@ footer{background:var(--card);border-top:1px solid var(--line);padding:8px 12px 
 .btn:active{filter:brightness(.92)}
 .btn.main{flex:2.2;min-height:68px;font-size:22px;background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .btn:disabled{opacity:.45}
-#presetRow{align-items:center;gap:8px}
-.plabel{font-size:13px;color:var(--sub);white-space:nowrap}
-#presets{flex:1;display:flex;gap:6px}
-.chip{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);
-  font-size:15px;font-weight:600;padding:0}
+#presets{flex:1;display:flex;gap:5px;min-width:0}
+.chip{flex:1;min-width:0;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);
+  font-size:14px;font-weight:600;padding:0}
 .chip.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 #sheetBg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:10}
 #sheet{position:fixed;left:0;right:0;bottom:0;max-height:88vh;max-height:88dvh;overflow-y:auto;background:var(--card);
@@ -139,7 +137,6 @@ input[type=range]{flex:1;height:36px}
   <main id="list"></main>
   <footer>
     <div id="status"></div>
-    <div class="row" id="presetRow"><span class="plabel">速さ</span><div id="presets"></div></div>
     <div class="row">
       <button class="btn" id="btnPrev">◀◀ 前の文</button>
       <button class="btn" id="btnRep">↻ くり返し</button>
@@ -178,6 +175,7 @@ input[type=range]{flex:1;height:36px}
   <div class="warn" id="warnEn" hidden>英語の声が見つかりません。端末の既定の声で読みます。</div>
 
   <h3>速さ（0.5〜1.5倍）</h3>
+  <div class="fld"><label>まとめて</label><div id="presets"></div></div>
   <div class="fld"><label>日本語</label><input type="range" id="rateJa" min="0.5" max="1.5" step="0.05"><span class="val" id="rateJaV"></span></div>
   <div class="fld"><label>英語</label><input type="range" id="rateEn" min="0.5" max="1.5" step="0.05"><span class="val" id="rateEnV"></span></div>
 
