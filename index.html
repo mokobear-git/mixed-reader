@@ -693,8 +693,12 @@ async function openPage(p,opt){
   const tok=++loadTok, d=doc;
   stop();
   let text='';
-  try{ text=await docText(p); }catch(e){ if(tok===loadTok) toast('ページを読み込めませんでした（'+p+'）'); text=''; }
-  if(tok!==loadTok||d!==doc) return;
+  if(doc.cache[p]!==undefined){
+    text=doc.cache[p];   // 先読み済みなら待たずに続ける（iPhoneは時間が空くと自動再生を止めることがあるため、読み終わりと同じ流れで次を始める）
+  }else{
+    try{ text=await docText(p); }catch(e){ if(tok===loadTok) toast('ページを読み込めませんでした（'+p+'）'); text=''; }
+    if(tok!==loadTok||d!==doc) return;
+  }
   doc.page=p; $('pgNum').value=p;
   $('ta').value=text; cfg.text=text; saveSoon(); rebuild();
   const dir=opt.dir||(opt.play?1:0);
