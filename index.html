@@ -107,6 +107,8 @@ input[type=range]{flex:1;height:36px}
 .note a{color:var(--accent);font-weight:600}
 .note{font-size:13px;line-height:1.65;color:var(--sub)}
 .warn{color:#c2410c;font-size:13px;margin:-4px 0 8px}
+#vDiagOut{font-size:12px;line-height:1.5;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:4px 0 8px;white-space:pre-wrap;word-break:break-all;max-height:260px;overflow:auto;-webkit-user-select:text;user-select:text}
+#vDiagOut b{color:var(--ink)}
 #toast{position:fixed;left:50%;bottom:calc(190px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#222;color:#fff;
   padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;opacity:0;pointer-events:none;transition:opacity .2s;max-width:88%;text-align:center}
 #toast.show{opacity:.95}
@@ -173,6 +175,8 @@ input[type=range]{flex:1;height:36px}
   <div class="warn" id="warnJa" hidden>日本語の声が見つかりません。端末の既定の声で読みます。</div>
   <div class="fld"><label>英語</label><select id="selEn"></select><button class="sm" id="tryEn">試聴</button></div>
   <div class="warn" id="warnEn" hidden>英語の声が見つかりません。端末の既定の声で読みます。</div>
+  <div class="fld"><label>診断</label><button class="sm" id="vDiag" style="flex:1">声の診断（ブラウザが返す声の全一覧）</button></div>
+  <div id="vDiagOut" hidden></div>
 
   <h3>速さ（0.5〜1.5倍）</h3>
   <div class="fld"><label>まとめて</label><div id="presets"></div></div>
@@ -433,6 +437,28 @@ function fillVoiceSelects(){
     warn.hidden=list.length>0||voices.length===0;
   }
 }
+/* 声の診断：ブラウザが実際に返している声を全部並べる（拡張・Premiumの声が出ない原因の切り分け用） */
+function voiceDiag(){
+  const out=$('vDiagOut'); out.hidden=false;
+  if(!synth){ out.textContent='このブラウザは音声読み上げに対応していません。'; return; }
+  loadVoices();
+  const vs=synth.getVoices()||[];
+  const isHQ=v=>/premium|enhanced|プレミアム|拡張|高品質/i.test(v.name+' '+v.voiceURI);
+  const ja=vs.filter(v=>vlang(v).startsWith('ja')), en=vs.filter(v=>vlang(v).startsWith('en')), hq=vs.filter(isHQ);
+  const L=[];
+  L.push('声の総数: '+vs.length+'　日本語: '+ja.length+'　英語: '+en.length+'　拡張/Premium表記: '+hq.length);
+  L.push('ブラウザ: '+navigator.userAgent.replace(/^Mozilla\/5\.0 /,''));
+  if(!vs.length) L.push('→ 声が1つも返っていません。ページを開き直すか、ブラウザを完全に終了して再度開いてください。');
+  else if(!hq.length) L.push('→ 拡張・Premiumの声は返っていません。iPhoneの設定でダウンロード済みでも、このブラウザには渡されていない状態です（iOSの制限の可能性）。');
+  else L.push('→ 拡張・Premiumの声が返っています。下の一覧で ★ が付いた声です。選べない場合は言語表記を確認してください。');
+  L.push('');
+  vs.forEach(v=>{
+    const lg=vlang(v), used=lg.startsWith('ja')||lg.startsWith('en');
+    L.push((isHQ(v)?'★ ':'・ ')+v.name+'  ['+v.lang+']'+(v.localService?' 端末内':' ネット')+(v.default?' 既定':'')+(used?'':'  ※日英以外なので一覧に出ません'));
+  });
+  out.textContent=L.join('\n');
+}
+$('vDiag').onclick=voiceDiag;
 function pickVoice(lang){
   if(!voices.length) loadVoices();
   const list=voiceLists[lang], saved=cfg[lang+'Voice'];
