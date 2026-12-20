@@ -494,6 +494,20 @@ function updateUI(){
   else s=(st==='playing'?'読み上げ中':'一時停止')+' ・ 区切り '+(cur+1)+'/'+n+' ・ '+(u.lang==='ja'?'日本語':'英語');
   $('status').textContent=s;
 }
+let startedGen=-1;
+/* ページ送りで自動再生した直後、音が始まらなければ1回やり直し、だめなら一時停止にして「▶ 続きから」で続けられるようにする */
+function watchStart(tries){
+  const g0=gen;
+  setTimeout(()=>{
+    if(gen!==g0||st!=='playing'||startedGen===g0) return;
+    if(tries<1){
+      try{ synth.cancel(); }catch(e){}
+      setTimeout(()=>{ if(gen===g0&&st==='playing'){ speakAt(cur); watchStart(tries+1); } },100);
+    }else{
+      pause(); toast('次のページの自動再生が止められました。「▶ 続きから」を押してください');
+    }
+  },2500);
+}
 function speakAt(i){
   clearTimeout(wd);
   const u=parsed.units[i];
@@ -504,6 +518,7 @@ function speakAt(i){
   const v=pickVoice(u.lang);
   if(v){ ut.voice=v; ut.lang=v.lang; } else ut.lang=u.lang==='ja'?'ja-JP':'en-US';
   ut.rate=Number(cfg[u.lang+'Rate'])||1;
+  ut.onstart=()=>{ startedGen=g; };
   ut.onend=()=>{ if(g!==gen||st!=='playing') return; errN=0; clearTimeout(wd); speakAt(cur+1); };
   ut.onerror=e=>{
     if(g!==gen) return;
@@ -706,7 +721,7 @@ async function openPage(p,opt){
   if(!parsed.units.length) toast('このページに読める文字がありません（画像のみのページ？）');
   if(p<doc.n) docText(p+1).catch(()=>{});                                                // 次のページを先読み
   if(parsed.units.length){
-    if(opt.play) speakAt(opt.last?sentStart(parsed.sentences.length-1):0);
+    if(opt.play){ speakAt(opt.last?sentStart(parsed.sentences.length-1):0); watchStart(0); }
     else if(opt.last){ cur=sentStart(parsed.sentences.length-1); st='paused'; mark(); updateUI(); }
   }
 }
