@@ -10,7 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="読み上げ">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#2563eb">
-<link rel="apple-touch-icon" href="" id="touchIcon">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-512.png">
 <style>
 :root{
   --bg:#f5f6f8; --card:#fff; --ink:#1b1f27; --sub:#6a7280; --line:#dde1e8;
@@ -1048,15 +1049,6 @@ $('bmToggle').onclick=()=>{
   const u=parsed.units[cur]; if(!u||st==='idle') return;
   toggleBmAt(u.s); renderBm();
 };
-
-/* --- icon for home screen --- */
-try{
-  const c=document.createElement('canvas'); c.width=c.height=180; const x=c.getContext('2d');
-  x.fillStyle='#2563eb'; x.fillRect(0,0,180,180);
-  x.fillStyle='#fff'; x.textAlign='center'; x.textBaseline='middle';
-  x.font='bold 84px sans-serif'; x.fillText('あA',90,92);
-  $('touchIcon').href=c.toDataURL('image/png');
-}catch(e){}
 
 /* --- init --- */
 $('ta').value=cfg.text||'';
